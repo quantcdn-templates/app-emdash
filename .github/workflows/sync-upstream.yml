@@ -1,5 +1,7 @@
-# Checks for updates in the upstream emdash blog template and opens a PR
-# when changes are detected. Runs weekly and on manual trigger.
+# Checks for updates in the upstream emdash blog template and pushes them to the
+# chore/sync-upstream branch when changes are detected. Runs weekly and on manual trigger.
+# The quantcdn-templates org does not let GitHub Actions create pull requests, so the
+# Quant maintenance agent opens the PR from that branch (quant-maintenance supply_chain.py).
 name: Sync Upstream EmDash Template
 
 on:
@@ -12,7 +14,6 @@ jobs:
     runs-on: ${{ contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && vars.QUANT_RUNS_ON_X64 && fromJSON(vars.QUANT_RUNS_ON_X64) || 'ubuntu-latest' }}
     permissions:
       contents: write
-      pull-requests: write
 
     steps:
       - name: Checkout
@@ -81,25 +82,14 @@ jobs:
             "
           fi
 
-      - name: Create Pull Request
+      - name: Push the sync branch
         if: steps.diff.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v8
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: 'chore: sync with upstream emdash blog template'
-          title: 'chore: sync with upstream EmDash blog template'
-          body: |
-            Automated sync with [emdash-cms/emdash](https://github.com/emdash-cms/emdash) `templates/blog/`.
-
-            **Upstream emdash version:** `${{ steps.diff.outputs.upstream_version }}`
-
-            ### What changed
-            - Updated `src/`, `seed/`, and `emdash-env.d.ts` from upstream blog template
-            - Updated emdash dependency version in `package.json`
-
-            ### Review checklist
-            - [ ] Check for breaking changes in upstream template
-            - [ ] Verify Quant-specific files are intact (`Dockerfile`, `astro.config.mjs`, `quant/`)
-            - [ ] Build and test locally: `docker compose up --build`
-          branch: chore/sync-upstream
-          delete-branch: true
+        env:
+          UPSTREAM_VERSION: ${{ steps.diff.outputs.upstream_version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/sync-upstream
+          git add -A src seed emdash-env.d.ts package.json
+          git commit -m "chore: sync with upstream emdash blog template (emdash $UPSTREAM_VERSION)"
+          git push --force origin chore/sync-upstream
