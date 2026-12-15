@@ -1,0 +1,42 @@
+# Dependency updates for the template image (operator decision 2026-12-11), in the style of the other
+# Quant templates.
+# - pnpm-lock.yaml is committed; the image installs exactly what it pins.
+# - cooldown: no version younger than 2 days (supply-chain buffer). Security updates are not delayed.
+# - The emdash group bumps emdash and its @emdash-cms/* plugins together, majors included, because the
+#   plugins declare emdash as a peer dependency.
+# - versioning-strategy increase: package.json always carries the new version. The Quant maintenance
+#   agent reads the emdash version from package.json and copies src/, seed/ and emdash-env.d.ts from the
+#   matching upstream release tag (emdash-cms/emdash, emdash@<version>, templates/blog) into the PR.
+#   This replaces the weekly sync-upstream workflow, which copied unreleased code from upstream main.
+# - No auto-merge in this repo: a person or the maintenance agent reviews each PR.
+# - No custom labels: Dependabot adds and creates its default "dependencies" label.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "main"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+      timezone: "Australia/Melbourne"
+    cooldown:
+      default-days: 2
+    versioning-strategy: increase
+    open-pull-requests-limit: 10
+    groups:
+      emdash:
+        patterns: ["emdash", "@emdash-cms/*"]
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "main"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 2
+    groups:
+      actions:
+        patterns: ["*"]
