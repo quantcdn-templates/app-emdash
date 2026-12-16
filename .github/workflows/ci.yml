@@ -89,6 +89,10 @@ jobs:
           fi
 
           echo "Detected version: $VERSION"
+          if [[ ! "$VERSION" =~ ^[0-9][0-9A-Za-z.+-]*$ ]]; then
+            echo "::error::Unexpected version value, refusing to use it"
+            exit 1
+          fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
           MAJOR=$(echo $VERSION | cut -d. -f1)
@@ -101,11 +105,15 @@ jobs:
 
       - name: Generate image tags
         id: tags
+        env:
+          FRAMEWORK_VERSION: ${{ steps.version.outputs.version }}
+          FRAMEWORK_MAJOR: ${{ steps.version.outputs.major }}
+          FRAMEWORK_MINOR: ${{ steps.version.outputs.minor }}
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
-          VERSION="${{ steps.version.outputs.version }}"
-          MAJOR="${{ steps.version.outputs.major }}"
-          MINOR="${{ steps.version.outputs.minor }}"
+          VERSION="${FRAMEWORK_VERSION}"
+          MAJOR="${FRAMEWORK_MAJOR}"
+          MINOR="${FRAMEWORK_MINOR}"
 
           TAGS=""
 
@@ -145,10 +153,12 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Test container startup
+        env:
+          IMAGE_TAGS: ${{ steps.tags.outputs.tags }}
         run: |
           echo "Testing container startup..."
           # Test the image this run pushed. On a tag run that is not :latest.
-          IMAGE="$(echo '${{ steps.tags.outputs.tags }}' | cut -d, -f1)"
+          IMAGE="$(echo "${IMAGE_TAGS}" | cut -d, -f1)"
 
           # Port 3000 is quant-proxy in the base image; it forwards to
           # QUANT_APP_PORT (4321), where the Astro server listens.
@@ -183,13 +193,16 @@ jobs:
           fail "No usable HTTP response on port 3000 after 30s (last code: $CODE)"
 
       - name: Summary
+        env:
+          FRAMEWORK_VERSION: ${{ steps.version.outputs.version }}
+          IMAGE_TAGS: ${{ steps.tags.outputs.tags }}
         run: |
           echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Image:** \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Version:** \`${{ steps.version.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** \`${FRAMEWORK_VERSION}\`" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Tags pushed:" >> $GITHUB_STEP_SUMMARY
           echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
-          echo "${{ steps.tags.outputs.tags }}" | tr ',' '\n' >> $GITHUB_STEP_SUMMARY
+          echo "${IMAGE_TAGS}" | tr ',' '\n' >> $GITHUB_STEP_SUMMARY
           echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
